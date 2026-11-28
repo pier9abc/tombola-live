@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tombola Live</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #121212; color: #fff; text-align: center; margin: 0; padding: 20px; }
+    h1 { color: #f59e0b; margin-bottom: 10px; }
+    .btn { background: #10b981; color: #fff; border: none; padding: 12px 24px; font-size: 16px; border-radius: 8px; cursor: pointer; margin: 5px; font-weight: bold; }
+    .btn-danger { background: #ef4444; }
+    .btn-secondary { background: #3b82f6; }
+    #ultimo-numero { font-size: 64px; font-weight: bold; color: #f59e0b; margin: 15px 0; }
+    .grid-tabellone { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; max-width: 500px; margin: 20px auto; }
+    .cella { background: #27272a; padding: 10px 0; border-radius: 4px; font-weight: bold; color: #71717a; }
+    .cella.estratto { background: #f59e0b; color: #000; }
+    .cartella { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; max-width: 350px; margin: 20px auto; background: #1f2937; padding: 15px; border-radius: 12px; }
+    .num-cartella { background: #374151; padding: 15px 0; border-radius: 8px; font-size: 20px; font-weight: bold; }
+    .num-cartella.preso { background: #10b981; color: #000; text-decoration: line-through; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+
+  <h1>🎄 Tombola Multiplayer</h1>
+
+  <div id="scelta-ruolo">
+    <p>Scegli come partecipare alla partita:</p>
+    <button class="btn btn-secondary" onclick="avviaGiocatore()">📱 Gioca con Cartella</button>
+    <button class="btn" onclick="avviaTabellone()">📺 Gestisci Tabellone</button>
+  </div>
+
+  <!-- VISTA TABELLONE -->
+  <div id="vista-tabellone" class="hidden">
+    <div>Ultimo numero estratto:</div>
+    <div id="ultimo-numero">-</div>
+    <button class="btn" onclick="estrai()">🎲 Estrai Numero</button>
+    <button class="btn btn-danger" onclick="resetPartita()">🔄 Nuova Partita</button>
+    <div class="grid-tabellone" id="tabellone"></div>
+  </div>
+
+  <!-- VISTA GIOCATORE -->
+  <div id="vista-giocatore" class="hidden">
+    <div>Ultimo numero uscito: <strong id="ultimo-giocatore" style="color:#f59e0b; font-size:24px;">-</strong></div>
+    <p>La tua cartella (si aggiorna da sola):</p>
+    <div class="cartella" id="cartella-giocatore"></div>
+    <button class="btn btn-secondary" onclick="generaCartella()">🔀 Cambia Cartella</button>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    let estratti = [];
+    let miaCartella = [];
+
+    // Crea le 90 caselle del tabellone
+    const tabelloneEl = document.getElementById('tabellone');
+    for (let i = 1; i <= 90; i++) {
+      const div = document.createElement('div');
+      div.className = 'cella';
+      div.id = 'tab-' + i;
+      div.innerText = i;
+      tabelloneEl.appendChild(div);
+    }
+
+    function avviaTabellone() {
+      document.getElementById('scelta-ruolo').classList.add('hidden');
+      document.getElementById('vista-tabellone').classList.remove('hidden');
+      aggiornaGrafica();
+    }
+
+    function avviaGiocatore() {
+      document.getElementById('scelta-ruolo').classList.add('hidden');
+      document.getElementById('vista-giocatore').classList.remove('hidden');
+      generaCartella();
+    }
+
+    function generaCartella() {
+      miaCartella = [];
+      while (miaCartella.length < 15) {
+        let n = Math.floor(Math.random() * 90) + 1;
+        if (!miaCartella.includes(n)) miaCartella.push(n);
+      }
+      miaCartella.sort((a, b) => a - b);
+      aggiornaGrafica();
+    }
+
+    function estrai() { socket.emit('estrai-numero'); }
+    function resetPartita() { if(confirm('Azzerare il tabellone?')) socket.emit('nuova-partita'); }
+
+    function aggiornaGrafica() {
+      const ultimo = estratti.length > 0 ? estratti[estratti.length - 1] : '-';
+      document.getElementById('ultimo-numero').innerText = ultimo;
+      document.getElementById('ultimo-giocatore').innerText = ultimo;
+
+      // Aggiorna tabellone
+      for (let i = 1; i <= 90; i++) {
+        const el = document.getElementById('tab-' + i);
+        if (estratti.includes(i)) el.classList.add('estratto');
+        else el.classList.remove('estratto');
+      }
+
+      // Aggiorna cartella giocatore
+      const cartellaEl = document.getElementById('cartella-giocatore');
+      cartellaEl.innerHTML = '';
+      miaCartella.forEach(num => {
+        const div = document.createElement('div');
+        div.className = 'num-cartella' + (estratti.includes(num) ? ' preso' : '');
+        div.innerText = num;
+        cartellaEl.appendChild(div);
+      });
+    }
+
+    socket.on('stato-iniziale', (numeri) => { estratti = numeri; aggiornaGrafica(); });
+    socket.on('numero-estratto', (dati) => { estratti = dati.tutti; aggiornaGrafica(); });
+    socket.on('reset-partita', () => { estratti = []; aggiornaGrafica(); });
+  </script>
+</body>
+</html>
